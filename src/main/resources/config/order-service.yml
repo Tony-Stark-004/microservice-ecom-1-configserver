@@ -1,0 +1,123 @@
+spring:
+  datasource:
+    # URL hardcoded to Docker container name (same reason as user-service MongoDB URI above).
+    url: jdbc:postgresql://order-db:5432/orderdb
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+
+  jpa:
+    database: POSTGRESQL
+    show-sql: true
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    connection-timeout: 30000
+
+  # spring cloud stream
+  cloud:
+    stream:
+      default-binder: rabbit
+      bindings:
+        createOrder-out-0:
+          destination: order.exchange
+          content-type: application/json
+
+      kakfa:
+        binder:
+          brokers: localhost:9092
+
+      rabbit: 
+        bindings:
+          createOrder-out-0:
+            producer:
+              routing-key-expression: '''order.tracking'''
+
+server:
+  port: 8083
+
+# don't need it if we have configured spring cloud stream
+rabbitmq:
+  exchange:
+    name: order.exchange
+  queue: 
+    name: order.queue
+  routing:
+    key: order.tracking
+
+logging:
+  level:
+    root: INFO
+    com.ecommerce.order: TRACE # log level trace for particular package
+    org.springframework.web: DEBUG # logs every incoming HTTP request
+  file:
+    name: /var/log/services/${spring.application.name}.log
+  logback:
+    rollingpolicy:
+      max-file-size: 5MB
+      max-history: 7
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+  tracing:
+    export:
+      zipkin:
+        endpoint: http://zipkin:9411/api/v2/spans
+    sampling:
+      probability: 1.0                      
+
+# service discovery
+eureka:
+  client:
+    service-url:
+      defaultZone: http://servicediscovery:8061/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+  
+# Zipkin -> distributed request tracing
+
+# Circuit Breaker
+resilience4j:
+  circuitbreaker:
+    instances:
+      productService:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 5s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        minimumNumberOfCalls: 5
+  retry:                                                                                                                                                                                                            
+    instances:                                                                                                                                                                                                     
+      retryBreaker:                                                                                                                                                                                                   
+        maxAttempts: 3                                                                                                                                                                                                
+        waitDuration: 500ms 
+  ratelimiter:
+    instances:
+      rateLimitBreaker:
+        timeout-duration: 0s
+        limit-refresh-period: 5s
+        limit-for-period: 5
+
+
+                                      
+

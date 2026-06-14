@@ -1,0 +1,58 @@
+spring:
+  mongodb:
+    # Spring Boot 4.0 renamed the property namespace: spring.data.mongodb.* → spring.mongodb.*
+    # Using the old spring.data.mongodb.uri is silently ignored, causing MongoDB to fall back to localhost:27017.
+    # For local dev without Docker, override via: SPRING_MONGODB_URI=mongodb://localhost:27017/userdb
+    uri: mongodb://mongodb:27017/userdb
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    connection-timeout: 30000
+
+server:
+  port: 8082
+
+logging:
+  level:
+    root: INFO
+    com.ecommerce.user: TRACE # log level trace for particular package
+    org.springframework.web: DEBUG # logs every incoming HTTP request
+  file:
+    name: /var/log/services/${spring.application.name}.log
+  logback:
+    rollingpolicy:
+      max-file-size: 5MB
+      max-history: 7
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  tracing:
+    export:
+      zipkin:
+        endpoint: http://zipkin:9411/api/v2/spans
+    sampling:
+      probability: 1.0                      
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://servicediscovery:8061/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+
+# Keycloak
+keycloak:
+  admin:
+    username: ${KEYCLOAK_ADMIN}
+    password: ${KEYCLOAK_ADMIN_PASSWORD}
+    server-url: http://keycloak:8080 # inside docker container keycloak to user service
+    realm: ecom-app
+    client-id: admin-cli
+    clientUid: ${KEYCLOAK_CLIENT_UID}

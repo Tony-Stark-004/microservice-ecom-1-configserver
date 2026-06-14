@@ -1,0 +1,138 @@
+# spring:
+#   cloud:
+#     gateway:
+#       server:
+#         webflux:
+#           routes:
+#             - id: product-service
+#               uri: lb://product-service  # load-balanced via Eureka service discovery
+#               # uri: http://localhost:8081
+#               predicates:
+#                 # - Path=/api/products/**
+#                 - Path=/products/**
+#               filters:
+#                 - 'RewritePath=/products(?<segment>/?.*), /api/products$\{segment}'
+
+#             - id: user-service
+#               uri: lb://user-service  # load-balanced via Eureka service discovery
+#               # uri: http://localhost:8082
+#               predicates:
+#                 # - Path=/api/users/**
+#                 - Path=/users/**
+#               filters:
+#                 - 'RewritePath=/users(?<segment>/?.*), /api/users$\{segment}'
+
+#             - id: order-service
+#               uri: lb://order-service  # load-balanced via Eureka service discovery
+#               # uri: http://localhost:8083
+#               predicates:
+#                 # - Path=/api/orders/**,/api/carts/**
+#                 - Path=/orders/**,/carts/**
+#               filters:
+#                 - 'RewritePath=/(?<prefix>orders|carts)(?<segment>/?.*), /api/$\{prefix}$\{segment}'
+            
+#             - id: servicediscovery # eureka-server
+#               uri: http://localhost:8061
+#               predicates:
+#                 - Path=/eureka/main
+#               filters:
+#               - SetPath=/
+
+#             - id:  servicediscovery-static # eureka-server-css
+#               uri: http://localhost:8061
+#               predicates:
+#                 - Path=/eureka/**
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # jwk-set-uri: gateway fetches JWKS from keycloak internal Docker hostname to verify
+          # token signatures only — no issuer string check.
+          # issuer-uri would validate iss claim = keycloak:8080 but tokens issued via
+          # localhost:8443 have iss=localhost:8443 → mismatch → 401. jwk-set-uri avoids this.
+          jwk-set-uri: http://keycloak:8080/realms/ecom-app/protocol/openid-connect/certs
+
+server:
+  port: 8080
+
+# Swagger UI aggregation — the gateway UI shows docs from every downstream service.
+# Access: http://localhost:8080/swagger-ui/index.html → select a service from the dropdown.
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    urls:
+      - name: gateway
+        url: /v3/api-docs
+      - name: user-service
+        url: /user-service/v3/api-docs
+      - name: product-service
+        url: /product-service/v3/api-docs
+      - name: order-service
+        url: /order-service/v3/api-docs
+  api-docs:
+    path: /v3/api-docs
+
+
+logging:
+  level:
+    root: info
+    '[org.springframework.cloud.gateway.route.RouteDefinitionLocator]': INFO # specific RouteDefinitionLocator files log
+    '[org.springframework.cloud.gateway]': TRACE
+
+# actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+  tracing:
+    export:
+      zipkin:
+        endpoint: http://zipkin:9411/api/v2/spans
+    sampling:
+      probability: 1.0  
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://servicediscovery:8061/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+
+# Circuit Breaker — one instance per downstream service so a failing service
+# does not trip the circuit breaker for healthy services.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 5s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        minimumNumberOfCalls: 5
+        # Only count real connection failures as circuit breaker failures.
+        # HTTP 5xx responses (e.g. 503 from downstream fallbacks) are NOT failures
+        # from the gateway's perspective — they are intentional error responses.
+        recordExceptions:
+          - java.io.IOException
+          - java.util.concurrent.TimeoutException
+          - org.springframework.cloud.gateway.support.NotFoundException
+    instances:
+      productBreaker:
+        baseConfig: default
+      userBreaker:
+        baseConfig: default
+      orderBreaker:
+        baseConfig: default

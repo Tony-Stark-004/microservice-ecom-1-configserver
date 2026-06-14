@@ -1,0 +1,59 @@
+spring:
+  datasource:
+    # URL hardcoded to Docker container name (same reason as user-service MongoDB URI above).
+    # Password still uses placeholder — config server resolves it from its own env,
+    # or the client falls back to the default. Set DB_PASSWORD in ecom-deploy/.env.
+    url: jdbc:postgresql://product-db:5432/productdb
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+
+  jpa:
+    database: POSTGRESQL
+    show-sql: true
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    connection-timeout: 30000
+
+server:
+  port: 8081
+
+logging:
+  level:
+    root: INFO
+    com.ecommerce.product: TRACE # log level trace for particular package
+    org.springframework.web: DEBUG # logs every incoming HTTP request
+  file:
+    name: /var/log/services/${spring.application.name}.log
+  logback:
+    rollingpolicy:
+      max-file-size: 5MB
+      max-history: 7
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  tracing:
+    export:
+      zipkin:
+        endpoint: http://zipkin:9411/api/v2/spans
+    sampling:
+      probability: 1.0                      
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://servicediscovery:8061/eureka/
+    register-with-eureka: true
+    fetch-registry: true
