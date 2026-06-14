@@ -100,12 +100,13 @@ curl -X POST http://localhost:8079/encrypt -d 'my-secret-password'
 
 **Regenerate the keystore:**
 ```bash
+# Replace <your-password> with a strong password — store it in .env as JKS_PASSWORD and JKS_SECRET
 keytool -genkeypair -alias configserver -keyalg RSA -keysize 2048 \
   -storetype PKCS12 \
   -keystore src/main/resources/configserver.jks \
   -validity 3650 \
-  -storepass ConfigServer2026Secure \
-  -keypass ConfigServer2026Secure \
+  -storepass <your-password> \
+  -keypass <your-password> \
   -dname "CN=YourName, OU=YourOrg, O=YourOrg, L=City, ST=State, C=IN"
 ```
 
@@ -141,19 +142,96 @@ OR — for values controlled by env vars (no rebuild needed):
 
 ---
 
-## Running Locally
+## Getting Started
+
+### Workspace Layout
+
+Clone **all repos into the same parent folder** — the deploy repo's `docker-compose.yml` and override file use relative paths between siblings.
+
+```
+ecom/                        ← create this folder, clone everything inside
+├── ecom-deploy/             ← orchestration hub (docker-compose, Jenkins, observability)
+├── configserver/            ← YOU ARE HERE  ✦
+├── servicediscovery/
+├── user/
+├── product/
+├── order/
+├── notification/
+└── apigateway/
+```
+
+### Step 1 — Clone all repos
+
+```bash
+mkdir ecom && cd ecom
+
+git clone https://github.com/<you>/microservice-ecom-0-deploy.git     ecom-deploy
+git clone https://github.com/<you>/microservice-ecom-1-configserver.git  configserver
+git clone https://github.com/<you>/microservice-ecom-2-servicediscovery.git servicediscovery
+git clone https://github.com/<you>/microservice-ecom-3-apigateway.git   apigateway
+git clone https://github.com/<you>/microservice-ecom-4-user.git         user
+git clone https://github.com/<you>/microservice-ecom-5-product.git      product
+git clone https://github.com/<you>/microservice-ecom-6-order.git        order
+git clone https://github.com/<you>/microservice-ecom-7-notification.git notification
+```
+
+### Step 2 — Run the full stack (recommended)
+
+The easiest way is to run everything via Docker Compose from `ecom-deploy/`:
+
+```bash
+cd ecom-deploy
+cp .env.example .env        # fill in all <REQUIRED> values
+docker compose up --build   # builds all 7 service images from source
+```
+
+See `ecom-deploy/README.md` for the complete step-by-step guide including Keycloak setup.
+
+---
+
+### Run Config Server standalone (without Docker)
+
+Use this when you want to develop or debug the config server in isolation.
+
+#### Step 3 — Set up environment
 
 ```bash
 cd configserver
 cp .env.example .env
+```
+
+Edit `.env` and fill in:
+
+| Variable | Value |
+|---|---|
+| `RABBITMQ_HOST` | `localhost` (or your RabbitMQ host) |
+| `RABBITMQ_USERNAME` | `guest` |
+| `RABBITMQ_PASSWORD` | `guest` |
+| `JKS_PASSWORD` | Password used when `configserver.jks` was generated |
+| `JKS_SECRET` | Same as `JKS_PASSWORD` for self-signed keystores |
+
+#### Step 4 — Prerequisites
+
+Config Server only needs **RabbitMQ** running (for Spring Cloud Bus).  
+Start it with Docker:
+
+```bash
+docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management
+```
+
+#### Step 5 — Start Config Server
+
+```bash
 ./mvnw spring-boot:run
 ```
 
-Verify it's serving config:
+#### Step 6 — Verify it's serving config
+
 ```bash
 curl http://localhost:8079/user-service/default    | jq
 curl http://localhost:8079/product-service/default | jq
 curl http://localhost:8079/gateway-service/default | jq
+curl http://localhost:8079/order-service/default   | jq
 ```
 
 | Endpoint | Description |
